@@ -1,0 +1,22 @@
+# Sample event stream for order book engine
+# Tests crossing, partial fills, cancellation, and book rebuild
+
+# Phase 1: Build ask side
+ADD|1|SELL|100|10
+ADD|2|SELL|100|5
+ADD|3|SELL|101|20
+ADD|4|SELL|102|15
+
+# Phase 2: Build bid side
+ADD|5|BUY|98|30
+ADD|6|BUY|97|50
+
+# Phase 3: Aggressive buy crossing into asks
+ADD|7|BUY|101|20
+
+# Phase 4: Cancel remaining ask at 101
+CANCEL|3
+
+# Phase 5: Rebuild and sweep
+ADD|8|SELL|99|100
+ADD|9|BUY|99|60
