@@ -1,0 +1,170 @@
+# Deterministic Regression Event Stream
+# This file is the canonical regression dataset.
+# DO NOT modify casually. Any change requires regenerating expected_trade_log.txt.
+#
+# Coverage:
+#   Phase 1: Build initial book (multi-level asks + bids)
+#   Phase 2: Partial fills (incoming consumes part of resting)
+#   Phase 3: Full sweeps across multiple levels
+#   Phase 4: Same-price FIFO stacking (3+ orders at same price)
+#   Phase 5: Cancellations (head, middle, tail of level)
+#   Phase 6: Cancel non-existent / already-filled
+#   Phase 7: Book clear and rebuild
+#   Phase 8: Aggressive crossing with residual
+#   Phase 9: Stress stacking and cancel storm
+#   Phase 10: Final state verification events
+
+# ═══════════════════════════════════════
+# Phase 1: Build initial ask side
+# ═══════════════════════════════════════
+ADD|1|SELL|100|10
+ADD|2|SELL|100|20
+ADD|3|SELL|100|15
+ADD|4|SELL|101|25
+ADD|5|SELL|102|50
+ADD|6|SELL|103|100
+
+# Build initial bid side
+ADD|7|BUY|97|30
+ADD|8|BUY|97|40
+ADD|9|BUY|96|60
+ADD|10|BUY|95|100
+
+# ═══════════════════════════════════════
+# Phase 2: Partial fills
+# ═══════════════════════════════════════
+# Buy at 100, qty 5 → partially fills order 1 (10→5)
+ADD|11|BUY|100|5
+
+# Buy at 100, qty 8 → fills rest of order 1 (5), partial of order 2 (20→17)
+ADD|12|BUY|100|8
+
+# Sell at 97, qty 15 → partially fills order 7 (30→15)
+ADD|13|SELL|97|15
+
+# ═══════════════════════════════════════
+# Phase 3: Multi-level sweep
+# ═══════════════════════════════════════
+# Buy at 102, qty 60 → sweeps: order 2 (17), order 3 (15), order 4 (25), partial order 5 (3/50)
+ADD|14|BUY|102|60
+
+# ═══════════════════════════════════════
+# Phase 4: Same-price FIFO stacking
+# ═══════════════════════════════════════
+ADD|15|SELL|105|10
+ADD|16|SELL|105|20
+ADD|17|SELL|105|30
+ADD|18|SELL|105|5
+
+# Buy that consumes first two at 105 (FIFO: 15 first, then 16)
+ADD|19|BUY|105|25
+
+# ═══════════════════════════════════════
+# Phase 5: Cancellations
+# ═══════════════════════════════════════
+# Cancel from middle of a level (order 8 at bid 97)
+CANCEL|8
+
+# Cancel head of a level (order 7 — partially filled, 15 remaining)
+CANCEL|7
+
+# Cancel tail of level (order 18 at ask 105)
+CANCEL|18
+
+# Cancel sole remaining order at a price level (order 9 at bid 96)
+CANCEL|9
+
+# ═══════════════════════════════════════
+# Phase 6: Cancel edge cases
+# ═══════════════════════════════════════
+# Cancel non-existent order
+CANCEL|999
+
+# Cancel already-filled order (order 1 was fully filled in phase 2)
+CANCEL|1
+
+# Double cancel (order 8 already cancelled)
+CANCEL|8
+
+# ═══════════════════════════════════════
+# Phase 7: Book clear and rebuild
+# ═══════════════════════════════════════
+# Clear remaining asks by buying aggressively
+# Current asks: 5@102 (47 remaining), 6@103 (100), 17@105 (30)
+ADD|20|BUY|103|147
+
+# Clear remaining bids
+# Current bids: 10@95 (100)
+ADD|21|SELL|95|100
+
+# Book should be empty now (except possibly order 17@105)
+# Rebuild fresh
+ADD|22|SELL|200|50
+ADD|23|SELL|201|25
+ADD|24|BUY|198|75
+ADD|25|BUY|197|30
+
+# ═══════════════════════════════════════
+# Phase 8: Aggressive crossing with residual
+# ═══════════════════════════════════════
+# Buy at 201 with qty 60 → sweeps 22 (50), partial 23 (10/25)
+ADD|26|BUY|201|60
+
+# ═══════════════════════════════════════
+# Phase 9: Stress — stack 20 orders at same price, then cancel storm
+# ═══════════════════════════════════════
+ADD|100|SELL|150|5
+ADD|101|SELL|150|5
+ADD|102|SELL|150|5
+ADD|103|SELL|150|5
+ADD|104|SELL|150|5
+ADD|105|SELL|150|5
+ADD|106|SELL|150|5
+ADD|107|SELL|150|5
+ADD|108|SELL|150|5
+ADD|109|SELL|150|5
+ADD|110|SELL|150|5
+ADD|111|SELL|150|5
+ADD|112|SELL|150|5
+ADD|113|SELL|150|5
+ADD|114|SELL|150|5
+ADD|115|SELL|150|5
+ADD|116|SELL|150|5
+ADD|117|SELL|150|5
+ADD|118|SELL|150|5
+ADD|119|SELL|150|5
+
+# Cancel every other one (10 cancels)
+CANCEL|101
+CANCEL|103
+CANCEL|105
+CANCEL|107
+CANCEL|109
+CANCEL|111
+CANCEL|113
+CANCEL|115
+CANCEL|117
+CANCEL|119
+
+# Buy that sweeps remaining 10 orders (50 qty total)
+ADD|120|BUY|150|50
+
+# ═══════════════════════════════════════
+# Phase 10: Final state events
+# ═══════════════════════════════════════
+ADD|200|SELL|300|100
+ADD|201|BUY|250|50
+ADD|202|SELL|275|25
+ADD|203|BUY|260|75
+
+# This crosses: buy@260 vs sell@275(25) → trade
+# Then residual 50 rests at 260
+
+ADD|204|SELL|255|30
+# This crosses: sell@255 vs buy@260(50 resting) → trade 30
+
+ADD|205|BUY|280|10
+# This crosses: buy@280 vs sell@300(100) → trade 10
+
+CANCEL|200
+CANCEL|201

@@ -43,6 +43,10 @@ add_executable(test_cli tests/test_cli.cpp)
 target_link_libraries(test_cli orderbook_core)
 add_test(NAME CLITests COMMAND test_cli)
 
+add_executable(test_regression tests/test_regression.cpp)
+target_link_libraries(test_regression orderbook_core)
+add_test(NAME RegressionTests COMMAND test_regression)
+
 # ── Benchmarks ──────────────────────────────────────
 add_executable(bench_latency benchmarks/bench_latency.cpp)
 target_link_libraries(bench_latency orderbook_core)

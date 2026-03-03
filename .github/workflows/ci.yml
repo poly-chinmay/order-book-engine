@@ -1,0 +1,48 @@
+name: CI — Deterministic Regression
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure (Release)
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build
+
+      # ── Core Test Suites ──────────────────────────
+      - name: Test — Basic (24 tests)
+        run: ./build/test_basic
+
+      - name: Test — Replay (9 tests)
+        run: ./build/test_replay
+
+      - name: Test — CLI Parser (24 tests)
+        run: ./build/test_cli
+
+      # ── Regression Suite ──────────────────────────
+      # This is the behavioral integrity gate.
+      # Fails if trade log drifts, replay diverges,
+      # invariants break, or fuzz smoke fails.
+      - name: Test — Regression (golden snapshot + replay + invariants + fuzz smoke)
+        run: ./build/test_regression
+
+      # ── Fuzz Stress (full, 100K events) ───────────
+      # Heavier than smoke test. Runs 100K+ events
+      # across 13 stress patterns.
+      - name: Test — Fuzz Stress (13 tests, 100K+ events)
+        run: ./build/test_fuzz
+
+      # ── No benchmark in CI ───────────────────────
+      # Performance is environment-dependent.
+      # bench_latency is built but not executed.
