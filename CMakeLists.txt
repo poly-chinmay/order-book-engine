@@ -63,3 +63,7 @@ add_test(NAME ConcurrentTests COMMAND test_concurrent)
 # ── Benchmarks ──────────────────────────────────────
 add_executable(bench_latency benchmarks/bench_latency.cpp)
 target_link_libraries(bench_latency orderbook_core)
+
+add_executable(bench_concurrent benchmarks/bench_concurrent.cpp)
+target_link_libraries(bench_concurrent orderbook_core)
+target_link_libraries(bench_concurrent pthread)
