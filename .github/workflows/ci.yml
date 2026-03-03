@@ -51,6 +51,10 @@ jobs:
       - name: Test — Concurrent Ingestion (13 tests, determinism + fuzz)
         run: ./build/test_concurrent
 
+      # ── Snapshot Layer (UI safety audit) ──────────
+      - name: Test — Snapshot Layer (16 tests, safety audit)
+        run: ./build/test_snapshot
+
       # ── No benchmark in CI ───────────────────────
       # Performance is environment-dependent.
       # bench_latency is built but not executed.

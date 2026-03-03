@@ -157,6 +157,9 @@ public:
         return slots_[level.head].order;
     }
 
+    // ── Const slot access (for snapshot building) ───
+    const PoolSlot& slot(uint32_t idx) const { return slots_[idx]; }
+
     size_t capacity() const { return slots_.size(); }
 
 private:

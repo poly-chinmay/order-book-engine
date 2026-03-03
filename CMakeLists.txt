@@ -60,6 +60,11 @@ target_link_libraries(test_concurrent orderbook_core)
 target_link_libraries(test_concurrent pthread)
 add_test(NAME ConcurrentTests COMMAND test_concurrent)
 
+add_executable(test_snapshot tests/test_snapshot.cpp)
+target_link_libraries(test_snapshot orderbook_core)
+target_link_libraries(test_snapshot pthread)
+add_test(NAME SnapshotTests COMMAND test_snapshot)
+
 # ── Benchmarks ──────────────────────────────────────
 add_executable(bench_latency benchmarks/bench_latency.cpp)
 target_link_libraries(bench_latency orderbook_core)
