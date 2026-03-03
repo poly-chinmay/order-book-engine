@@ -47,6 +47,11 @@ add_executable(test_regression tests/test_regression.cpp)
 target_link_libraries(test_regression orderbook_core)
 add_test(NAME RegressionTests COMMAND test_regression)
 
+add_executable(test_mpsc tests/test_mpsc.cpp)
+target_link_libraries(test_mpsc orderbook_core)
+target_link_libraries(test_mpsc pthread)
+add_test(NAME MPSCTests COMMAND test_mpsc)
+
 # ── Benchmarks ──────────────────────────────────────
 add_executable(bench_latency benchmarks/bench_latency.cpp)
 target_link_libraries(bench_latency orderbook_core)
