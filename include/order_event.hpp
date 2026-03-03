@@ -14,8 +14,8 @@ inline const char* to_string(OrderAction a) {
     switch (a) {
         case OrderAction::Add:    return "ADD";
         case OrderAction::Cancel: return "CANCEL";
+        default:                  return "UNKNOWN";
     }
-    return "UNKNOWN";
 }
 
 // ── OrderEvent: wraps an Order with its action ─────
