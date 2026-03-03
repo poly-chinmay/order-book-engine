@@ -43,6 +43,14 @@ jobs:
       - name: Test — Fuzz Stress (13 tests, 100K+ events)
         run: ./build/test_fuzz
 
+      # ── MPSC Queue (standalone concurrency) ───────
+      - name: Test — MPSC Queue (13 tests, 400K concurrent items)
+        run: ./build/test_mpsc
+
+      # ── Concurrent Ingestion (engine integration) ─
+      - name: Test — Concurrent Ingestion (13 tests, determinism + fuzz)
+        run: ./build/test_concurrent
+
       # ── No benchmark in CI ───────────────────────
       # Performance is environment-dependent.
       # bench_latency is built but not executed.
