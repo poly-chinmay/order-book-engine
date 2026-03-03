@@ -2,26 +2,28 @@
 
 // ── Canonical File-Based Input Format ──────────────
 //
-// Format: one event per line, pipe-delimited.
+// Format: one event per line, pipe-delimited, strict.
 //
 //   ADD|{id}|{side}|{price}|{quantity}
 //   CANCEL|{id}
 //
-// Where:
-//   side = BUY | SELL
-//   id, price, quantity are positive integers (uint64_t)
+// Strict rules:
+//   - Case-sensitive: ADD, CANCEL, BUY, SELL (uppercase only)
+//   - Pipe delimiter, no spaces around pipes
+//   - Comments: lines starting with '#' → skipped
+//   - Blank lines → skipped
+//   - Trailing \r stripped (handles Windows \r\n)
+//   - Zero price/quantity → rejected
+//   - Wrong field count → rejected
+//   - Unknown action → rejected
+//   - Numeric overflow → rejected
+//   - Error policy: fail-fast on first bad line
 //
-// Example:
-//   ADD|1|SELL|100|10
-//   ADD|2|BUY|100|5
-//   CANCEL|1
-//
-// Parsing rules:
-//   - Lines starting with '#' are comments (ignored)
-//   - Empty lines are ignored
-//   - Whitespace is NOT trimmed (must be exact)
-//   - Unknown actions produce an error
-//   - Parsing is fully deterministic
+// Canonical trade log output:
+//   TRADE|{resting_id}|{incoming_id}|{price}|{quantity}
+//   - One per line, \n only (no \r)
+//   - Integer fields only, no floats
+//   - Emission order = matching order = deterministic
 
 #include "order_book.hpp"
 #include <vector>
@@ -29,7 +31,6 @@
 #include <fstream>
 #include <sstream>
 #include <optional>
-#include <stdexcept>
 #include <iostream>
 
 namespace ob {
@@ -38,9 +39,16 @@ namespace ob {
 struct ParseResult {
     std::vector<OrderEvent> events;
     size_t                  lines_parsed  = 0;
-    size_t                  lines_skipped = 0;  // comments + blank
-    std::string             error;               // empty if ok
+    size_t                  lines_skipped = 0;
+    std::string             error;
 };
+
+// ── Strip trailing \r (Windows line ending safety) ─
+inline void stripCR(std::string& line) {
+    if (!line.empty() && line.back() == '\r') {
+        line.pop_back();
+    }
+}
 
 // ── Split a line by delimiter ──────────────────────
 inline std::vector<std::string> splitLine(const std::string& line, char delim) {
@@ -53,7 +61,9 @@ inline std::vector<std::string> splitLine(const std::string& line, char delim) {
     return parts;
 }
 
-// ── Parse a single line ────────────────────────────
+// ── Parse a single line (strict) ───────────────────
+// Returns nullopt + error string on failure.
+// Never throws — all exceptions caught internally.
 inline std::optional<OrderEvent> parseLine(const std::string& line, std::string& error) {
     auto parts = splitLine(line, '|');
     if (parts.empty()) {
@@ -63,40 +73,82 @@ inline std::optional<OrderEvent> parseLine(const std::string& line, std::string&
 
     if (parts[0] == "ADD") {
         if (parts.size() != 5) {
-            error = "ADD requires 5 fields: ADD|id|side|price|qty";
+            error = "ADD requires 5 fields: ADD|id|side|price|qty, got " +
+                    std::to_string(parts.size());
             return std::nullopt;
         }
 
-        OrderId id = std::stoull(parts[1]);
-        
+        // Parse ID
+        OrderId id;
+        try {
+            id = std::stoull(parts[1]);
+        } catch (...) {
+            error = "invalid order id: '" + parts[1] + "'";
+            return std::nullopt;
+        }
+
+        // Parse side (case-sensitive)
         Side side;
         if (parts[2] == "BUY") side = Side::Buy;
         else if (parts[2] == "SELL") side = Side::Sell;
         else {
-            error = "invalid side: " + parts[2];
+            error = "invalid side: '" + parts[2] + "' (must be BUY or SELL)";
             return std::nullopt;
         }
 
-        Price price = std::stoull(parts[3]);
-        Quantity qty = std::stoull(parts[4]);
+        // Parse price
+        Price price;
+        try {
+            price = std::stoull(parts[3]);
+        } catch (...) {
+            error = "invalid price: '" + parts[3] + "'";
+            return std::nullopt;
+        }
+        if (price == 0) {
+            error = "price must be > 0";
+            return std::nullopt;
+        }
+
+        // Parse quantity
+        Quantity qty;
+        try {
+            qty = std::stoull(parts[4]);
+        } catch (...) {
+            error = "invalid quantity: '" + parts[4] + "'";
+            return std::nullopt;
+        }
+        if (qty == 0) {
+            error = "quantity must be > 0";
+            return std::nullopt;
+        }
 
         return OrderEvent::add(Order{ id, side, OrderType::Limit, price, qty });
 
     } else if (parts[0] == "CANCEL") {
         if (parts.size() != 2) {
-            error = "CANCEL requires 2 fields: CANCEL|id";
+            error = "CANCEL requires 2 fields: CANCEL|id, got " +
+                    std::to_string(parts.size());
             return std::nullopt;
         }
-        OrderId id = std::stoull(parts[1]);
+
+        OrderId id;
+        try {
+            id = std::stoull(parts[1]);
+        } catch (...) {
+            error = "invalid order id: '" + parts[1] + "'";
+            return std::nullopt;
+        }
+
         return OrderEvent::cancel(id);
 
     } else {
-        error = "unknown action: " + parts[0];
+        error = "unknown action: '" + parts[0] + "'";
         return std::nullopt;
     }
 }
 
 // ── Parse an entire file ───────────────────────────
+// Fail-fast: returns on first malformed line.
 inline ParseResult parseEventFile(const std::string& path) {
     ParseResult result;
     std::ifstream file(path);
@@ -110,6 +162,9 @@ inline ParseResult parseEventFile(const std::string& path) {
     size_t line_num = 0;
     while (std::getline(file, line)) {
         line_num++;
+
+        // Handle \r\n line endings
+        stripCR(line);
 
         // Skip comments and blank lines
         if (line.empty() || line[0] == '#') {
@@ -132,7 +187,6 @@ inline ParseResult parseEventFile(const std::string& path) {
 }
 
 // ── Serialize events to canonical format ───────────
-// For writing reproducible input files.
 inline std::string serializeEvents(const std::vector<OrderEvent>& events) {
     std::ostringstream ss;
     ss << "# Deterministic event stream\n";
@@ -152,41 +206,65 @@ inline std::string serializeEvents(const std::vector<OrderEvent>& events) {
     return ss.str();
 }
 
-// ── Process a file and produce trade log + snapshot ─
-inline void processFile(const std::string& path, std::ostream& out) {
-    auto parsed = parseEventFile(path);
+// ── Canonical trade log format ─────────────────────
+// TRADE|resting_id|incoming_id|price|quantity
+// One per line, \n only. Integer fields. Deterministic order.
+inline std::string formatTrade(const TradeEvent& t) {
+    return "TRADE|" + std::to_string(t.resting_order_id)
+         + "|" + std::to_string(t.incoming_order_id)
+         + "|" + std::to_string(t.price)
+         + "|" + std::to_string(t.quantity);
+}
 
-    if (!parsed.error.empty()) {
-        out << "ERROR: " << parsed.error << "\n";
-        return;
-    }
-
-    out << "Parsed " << parsed.lines_parsed << " events ("
-        << parsed.lines_skipped << " comments/blank)\n\n";
-
+// ── Build canonical trade log from events ──────────
+// Returns pipe-delimited trade log string.
+// Engine core is not modified — this wraps processEvent.
+inline std::string buildTradeLog(const std::vector<OrderEvent>& events) {
     OrderBook book;
-    std::vector<std::string> trade_log;
+    std::ostringstream log;
 
     book.onTrade([&](const TradeEvent& t) {
-        std::ostringstream ts;
-        ts << "TRADE resting=" << t.resting_order_id
-           << " incoming=" << t.incoming_order_id
-           << " price=" << t.price
-           << " qty=" << t.quantity;
-        trade_log.push_back(ts.str());
-        out << "  " << ts.str() << "\n";
+        log << formatTrade(t) << "\n";
     });
 
-    for (const auto& event : parsed.events) {
+    for (const auto& event : events) {
         book.processEvent(event);
     }
 
-    out << "\n" << trade_log.size() << " trade(s) executed\n";
-    out << "Final: " << book.bidLevelCount() << " bid levels, "
-        << book.askLevelCount() << " ask levels, "
-        << book.totalOrderCount() << " orders\n";
+    return log.str();
+}
 
-    out << "\n── Snapshot ──\n" << book.snapshot();
+// ── Build trade log and snapshot ───────────────────
+struct RunResult {
+    std::string trade_log;
+    std::string snapshot;
+    size_t      trade_count = 0;
+    size_t      bid_levels  = 0;
+    size_t      ask_levels  = 0;
+    size_t      total_orders = 0;
+};
+
+inline RunResult runEvents(const std::vector<OrderEvent>& events) {
+    RunResult result;
+    OrderBook book;
+    std::ostringstream log;
+
+    book.onTrade([&](const TradeEvent& t) {
+        log << formatTrade(t) << "\n";
+        result.trade_count++;
+    });
+
+    for (const auto& event : events) {
+        book.processEvent(event);
+    }
+
+    result.trade_log    = log.str();
+    result.snapshot     = book.snapshot();
+    result.bid_levels   = book.bidLevelCount();
+    result.ask_levels   = book.askLevelCount();
+    result.total_orders = book.totalOrderCount();
+
+    return result;
 }
 
 } // namespace ob
