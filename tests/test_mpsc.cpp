@@ -3,6 +3,7 @@
 #include <thread>
 #include <vector>
 #include <set>
+#include <functional>
 #include <algorithm>
 #include <cassert>
 #include <random>

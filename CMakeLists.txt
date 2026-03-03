@@ -8,6 +8,9 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # ── Optimization flags ──────────────────────────────
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -march=native -DNDEBUG")
 
+# ── Strict warnings (build discipline) ─────────────
+add_compile_options(-Wall -Wextra -Wpedantic -Werror)
+
 # ── Include paths ───────────────────────────────────
 include_directories(${CMAKE_SOURCE_DIR}/include)
 
